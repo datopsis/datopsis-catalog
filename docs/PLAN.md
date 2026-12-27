@@ -226,13 +226,17 @@ Per PQ-PLAN and the 2026-12-14 decisions:
    mask, restrictive tag) means no direct key, except the verified isolated
    Trino connector (mTLS binding, as in the gateway).
 4. Build the session policy from the table root (never from caller input).
-5. Call SeaweedFS STS `AssumeRole` with the catalog's non-admin vendor identity,
+5. Append an issuance **intent** row to the ledger (own short transaction)
+   with the worst-case expiry `now + 900 s + S`. Then call SeaweedFS STS `AssumeRole` with the catalog's non-admin vendor identity,
    `DurationSeconds=900`, the session policy, and a non-secret session name
    (issuance id only; the token is readable).
 6. Validate the returned keys: total lifetime <= 900 s, temporary fields
    present, no static alternative.
-7. Short transaction: recheck policy revision and `root_version`, append the
-   issuance ledger and audit row, commit. **No key leaves before the commit.**
+7. Short transaction: recheck policy revision and `root_version`, complete the
+   ledger row with the actual expiry, append the audit row, commit. **No key
+   leaves before the commit.** A failed or partial issuance keeps its intent
+   row, so the ledger counts every key STS may have issued and the latest
+   expiry is never an underestimate.
 8. Return keys with `s3.session-token-expires-at-ms` so clients refresh.
 
 ### 5.2 Session policy shape
@@ -269,9 +273,17 @@ Per PQ-PLAN and the 2026-12-14 decisions:
 - No per-session revocation in SeaweedFS. Emergency: STS signing-key rotation
   plus restart (disruptive, qualified operator procedure).
 - Restrict-first `pending -> draining -> effective` stays. Authz owns the
-  classification; the catalog owns the issuance ledger. The drain deadline
-  needs the latest issued expiry per table: this crosses a contract (section 8,
-  decision 8).
+  classification; the catalog owns the issuance ledger.
+- **Drain input** (agreed with the authz coordinator 2026-12-26, specified in
+  the STS key issuance contract): authz **pulls**. When a restriction enters
+  `draining`, authz asks the catalog, with its own service identity, for the
+  latest unexpired key expiry per affected table UUID and scope (read or
+  write). The answer carries table UUID, scope, latest expiry (RFC 3339 UTC),
+  the ledger watermark it is valid as of, and the contract version. It is an
+  optimization only: new decisions are restrictive at once, and if the catalog
+  does not answer or answers badly, authz uses change time + 900 s + allowed
+  clock skew. Authz never reports `effective` earlier than proven. No push on
+  each issuance, so authz stays out of the issuance hot path.
 
 ## 6. Authorization, audit and lineage
 
@@ -286,7 +298,9 @@ catalog needs from it, to be checked against the draft:
 - Actions at least: list, read metadata, create, commit (write), drop, purge,
   rename, issue-read-key, issue-write-key.
 - Response: decision, obligations (typed), policy revision, decision id, cache
-  lifetime. Obligations mean "no direct key".
+  lifetime. The authz coordinator confirmed (2026-12-26) that v1 covers batch
+  checks, UUID resource ids, issue-read-key/issue-write-key actions and typed
+  obligations, and references our drain-input contract instead of copying it. Obligations mean "no direct key".
 - Fail closed on timeout, error or unknown version.
 
 Until v1 is merged and pinned, implementation slices that need it stay
@@ -375,7 +389,7 @@ All start or change as datopsis-platform PRs (contract rule). Pins go into
 | Iceberg REST profile (spec version, endpoints in 2.2, errors) | datopsis-catalog | To draft after plan approval |
 | STS key issuance (policy shape, lifetime, refresh, ledger fields) | datopsis-catalog | To draft after plan approval |
 | Lineage events | datopsis-catalog | To draft after plan approval |
-| Drain input (latest issued expiry per table, catalog to authz) | catalog + authz | New; part of the STS or Decision API contract |
+| Drain input (latest issued expiry per table and scope, authz pulls) | datopsis-catalog (authz reviews) | Agreed 2026-12-26; drafted in the STS issuance contract PR |
 
 ## 9. Migration from Lakekeeper
 
@@ -470,14 +484,16 @@ One question each, with a recommendation. Asked one at a time.
    reviewed per crate before use.*
 7. **Warehouse provisioning:** reviewed static config plus an admin CLI
    instead of a management API? *Recommend: yes.*
-8. **Drain input contract:** the catalog reports latest issued expiry per table
-   to authz, specified in the STS issuance contract in datopsis-platform?
-   *Recommend: yes (needs the authz coordinator too).*
+8. **Drain input contract:** authz pulls the latest issued expiry per table and
+   scope from the catalog, as an optimization with a conservative fallback,
+   specified in the STS issuance contract (section 5.4)? *Recommend: yes. The
+   authz coordinator agreed this shape on 2026-12-26.*
 9. **Rollback window after cutover:** keep Lakekeeper and its database ready
    for 30 days? *Recommend: 30 days.*
 10. **Catalog gateway role:** retire datopsis-authz `catalog-gateway` together
-    with lakekeeper-authz at the removal trigger? *Recommend: yes (authz
-    coordinator decides the authz side).*
+    with lakekeeper-authz at the removal trigger, since datopsis-catalog does
+    all its jobs natively? *Recommend: yes. The authz coordinator also
+    recommends retiring it.*
 11. **Contract drafting:** this coordinator drafts the Iceberg REST profile,
     STS issuance and lineage contract PRs in datopsis-platform after plan
     approval? *Recommend: yes.*
