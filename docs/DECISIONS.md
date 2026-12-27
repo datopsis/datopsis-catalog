@@ -20,3 +20,13 @@ mark superseded ones and link the replacement.
   datopsis-platform, reviewed by the datopsis coordinator and affected
   component coordinators, then the owner. This repo pins the contract
   versions it implements.
+
+## 2026-12-26: lakekeeper-authz is a test artifact, not a product
+
+- `lakekeeper-authz` is only a test artifact. It is deleted once
+  datopsis-catalog passes the same acceptance suites it passes today, on both
+  native arches: C1-C8, the T-series including T10 and T13, and the Phase D
+  credential tests D1, D2, D3 and D09. This is the removal trigger in
+  [PLAN.md](PLAN.md#71-removal-trigger-suites-must-pass-to-delete-lakekeeper-authz).
+- Future Lakekeeper support is via standard Iceberg REST only.
+- Record: [datopsis-authz PR #25](https://github.com/datopsis/datopsis-authz/pull/25).
