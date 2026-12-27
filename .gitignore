@@ -1,0 +1,5 @@
+.env
+.env.*
+.private/
+/target/
+__pycache__/
