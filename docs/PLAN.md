@@ -72,7 +72,7 @@ The Iceberg REST spec version we implement is pinned in the platform
 | GET `/config?warehouse=` | yes | Returns prefix and safe defaults only. Never credentials, signer or alternate URIs |
 | GET/POST `/{prefix}/namespaces`, GET/HEAD/DELETE `N`, POST `N/properties` | yes | Listing filtered by authz batch check |
 | GET/POST `N/tables` | yes | Create assigns the location; callers cannot choose a location |
-| GET/HEAD/DELETE `T`, POST `T` (commit) | yes | `purgeRequested` needs a separate permission |
+| GET/HEAD/DELETE `T`, POST `T` (commit) | yes | `purgeRequested` needs a separate permission; governed tables: see decision 12 |
 | GET `T/credentials` | yes | The only refresh path. Fresh decision every time |
 | POST `/{prefix}/tables/rename` | yes | Same warehouse only. Identity is the table UUID, so grants follow the table |
 | POST `/{prefix}/transactions/commit` | yes | Atomic multi-table commit |
@@ -497,3 +497,11 @@ One question each, with a recommendation. Asked one at a time.
 11. **Contract drafting:** this coordinator drafts the Iceberg REST profile,
     STS issuance and lineage contract PRs in datopsis-platform after plan
     approval? *Recommend: yes.*
+
+12. **Governed-table metadata for direct callers:** table metadata contains
+    snapshot summaries (`total-records` and similar) and history, which reveal
+    what a row filter hides. For a table governed for the caller, should a
+    `LoadTable` from anything but a verified enforcing engine be denied in the
+    MVP (instead of returning schema-only metadata)? *Recommend: deny. It is
+    simplest, and Trino and datopsis-engine connect as enforcing engines.
+    Raised on datopsis-platform PR #3.*
