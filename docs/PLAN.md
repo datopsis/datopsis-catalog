@@ -498,10 +498,11 @@ One question each, with a recommendation. Asked one at a time.
     STS issuance and lineage contract PRs in datopsis-platform after plan
     approval? *Recommend: yes.*
 
-12. **Governed-table metadata for direct callers:** table metadata contains
-    snapshot summaries (`total-records` and similar) and history, which reveal
-    what a row filter hides. For a table governed for the caller, should a
-    `LoadTable` from anything but a verified enforcing engine be denied in the
-    MVP (instead of returning schema-only metadata)? *Recommend: deny. It is
-    simplest, and Trino and datopsis-engine connect as enforcing engines.
-    Raised on datopsis-platform PR #3.*
+12. **Governed-table metadata for direct callers:** snapshot summaries
+    (`total-records` and similar) and history reveal what a row filter hides.
+    The proposed Decision API v1 (datopsis-platform PR #3, `b12a741`) denies
+    `table.describe` on a table governed for the caller unless it is a verified
+    enforcing engine (reason `requires_enforcing_engine`); the catalog returns
+    403 for that `LoadTable`. Should we keep it deny-only, instead of later
+    adding a schema-only view for direct callers? *Recommend: deny-only for the
+    MVP; revisit schema-only only if a real direct-client need appears.*
